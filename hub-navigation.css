@@ -21,3 +21,11 @@
 .hubSidebar .hubPhoneLink{background:#dceffc;border:1px solid #b8dcee;color:#134769;font-weight:650}
 .hubSidebar .hubPhoneLink:hover,.hubSidebar .hubPhoneLink[aria-current]{background:#c5e4f8;color:#103d5a}
 .hubSidebar .hubPhoneLink[aria-current]{border-color:#5c9fc4}
+
+.footerWork a.btn.hubFindContact{background:#087567;border-color:#087567;color:#fff}
+.footerWork a.btn.hubFindContact:hover{background:#07594f;border-color:#07594f}
+
+.footerWork a.btn.hubSchindlerLink{background:#a94e12;border-color:#a94e12;color:#fff}
+.footerWork a.btn.hubSchindlerLink:hover{background:#833c0e;border-color:#833c0e}
+.footerWork a.btn.hubBfsaLink{background:#6845a2;border-color:#6845a2;color:#fff}
+.footerWork a.btn.hubBfsaLink:hover{background:#523583;border-color:#523583}
