@@ -10,16 +10,62 @@ function status(t){$('status').textContent=t}function el(tag,txt,cls){const n=do
 async function api(action,data={}){if(!API.startsWith('https://script.google.com/'))throw Error('Не е настроен адресът на Apps Script.');const r=await fetch(action==='list'?API+'?action=list':API,action==='list'?{credentials:'omit',cache:'no-store'}:{method:'POST',body:JSON.stringify({action,...data}),credentials:'omit',redirect:'follow'});if(!r.ok)throw Error('HTTP '+r.status);const out=await r.json();if(!out.ok)throw Error(out.error||'Грешка');return out}
 async function load(){status('Зарежда се…');try{rows=(await api('list')).rows.filter(r=>categories.includes(r.category));topics();status(stamp())}catch(e){status('Съобщения: '+e.message)}}
 async function publish(f,action,data){const author=$('author').value.trim();const b=f.querySelector('button');b.disabled=true;try{await api(action,{...data,author});f.reset();await load()}catch(e){status(e.message)}finally{b.disabled=false}}
-function post(p){const n=el('div',null,'post');if(p.title)n.append(el('div',p.category||'Общи','tag'),el('h3',p.title));n.append(el('strong',p.author),el('small',new Date(p.created_at).toLocaleString('bg-BG')),el('div',p.body));n.append(button('Редактирай',()=>forumEditForm(p,n)),button('Изтрий',async()=>{if(!session){status('За изтриване отключете Тел. указател.');return;}if(!confirm(p.kind==='topic'?'Да се изтрие съобщението и всички негови отговори?':'Да се изтрие отговорът?'))return;try{await protectedApi('forumDelete',{id:p.id});await load();}catch(e){status(e.message);}}));return n}
+function post(p){
+  const n=el('div',null,'post');
+  if(p.kind==='topic') n.append(el('div',p.category||'Общи','forumTag'),el('h3',p.title));
+  const meta=el('div',null,'forumMeta');
+  meta.append(el('strong',p.author),el('small',new Date(p.created_at).toLocaleString('bg-BG')));
+  n.append(meta,el('div',p.body,'forumMessage'));
+  const actions=el('div',null,'forumActions');
+  actions.append(button('Редактирай',()=>{
+    if(!session){requestAccess();return;}
+    forumEditForm(p,n);
+  }),button('Изтрий',async()=>{
+    if(!session){requestAccess();return;}
+    if(!confirm(p.kind==='topic'?'Да се изтрие съобщението и всички негови отговори?':'Да се изтрие отговорът?'))return;
+    try{await protectedApi('forumDelete',{id:p.id});await load();}catch(e){status(e.message);}
+  }));
+  n.append(actions);
+  return n;
+}
 function forumEditForm(p,n){if(!session){status('За редакция отключете Тел. указател с общата парола и се върнете в раздел „Съобщения“.');return;}if(n.querySelector('form'))return;const f=el('form');for(const [key,label,max] of [['title','Заглавие',150],['body','Съобщение',3000],['author','Автор',100]]){if(key==='title'&&p.kind!=='topic')continue;const l=el('label',label),i=el(key==='body'?'textarea':'input');i.name=key;i.maxLength=max;i.value=p[key]||'';l.append(i);f.append(l);}const b=el('button','Запази');f.append(b,button('Отказ',()=>f.remove()));f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await protectedApi('forumEdit',{id:p.id,...values(f)});await load();}catch(e){status(e.message);}finally{b.disabled=false;}};n.append(f);}
-function docs(){if(!session||currentPage!=='docs')return;const q=$('docSearch').value.toLowerCase(),root=$('documents');root.replaceChildren();const ul=el('ul',null,'resourceList');for(const r of resources.filter(r=>r.title.toLowerCase().includes(q))){const li=el('li'),a=el('a',r.title),b=el('a','Изтегли');a.href=r.file;a.target='_blank';a.rel='noopener';b.href=r.file;b.download='';li.append(a,el('span','PDF'),b);ul.append(li);}root.append(ul,el('small',stamp()));}
+function docs(){if(!session||currentPage!=='docs')return;const q=$('docSearch').value.toLowerCase(),root=$('documents');root.replaceChildren();const ul=el('ul',null,'resourceList');for(const r of resources.filter(r=>r.title.toLowerCase().includes(q))){const li=el('li'),a=el('a',r.title),b=el('a','Изтегли');a.href=r.file;a.target='_blank';a.rel='noopener';b.href=r.file;b.target='_blank';b.rel='noopener noreferrer';b.download='';li.append(a,el('span','PDF'),b);ul.append(li);}root.append(ul,el('small',stamp()));}
 
 if (operatorPage) {
 for(const c of categories){const o=el('option',c);o.value=c;$('category').append(o)}const all=el('option','Всички проекти');all.value='*';$('category').prepend(all);$('category').value='*';
 {const o=el('option','Избери проект');o.value='';o.disabled=true;o.selected=true;$('topicProject').append(o)}for(const c of categories){const o=el('option',c);o.value=c;$('topicProject').append(o)}
 }
 function projectFilters(selectId,containerId,items,render){const select=$(selectId), counts=new Map();for(const x of items){const c=x.category||'Общи';counts.set(c,(counts.get(c)||0)+1)}if(select.value!=='*'&&!counts.has(select.value))select.value='*';const wrap=$(containerId);wrap.replaceChildren();for(const c of ['*',...categories.filter(c=>counts.has(c))]){const b=button((c==='*'?'Всички':c)+' ('+(c==='*'?items.length:counts.get(c))+')',()=>{select.value=c;if(c!=='*')$(selectId==='category'?'topicProject':'noteProject').value=c;render()});b.classList.toggle('secondary',select.value!==c);b.setAttribute('aria-pressed',String(select.value===c));wrap.append(b)}}
-function topics(){projectFilters('category','forumFilters',rows.filter(x=>x.kind==='topic'),topics);const q=$('topicSearch').value.toLowerCase();$('topics').replaceChildren();for(const t of rows.filter(t=>t.kind==='topic'&&($('category').value==='*'||t.category===$('category').value)&&[t,...rows.filter(r=>r.parent===t.id)].some(r=>[r.title,r.body,r.author,r.category].join(' ').toLowerCase().includes(q))).reverse()){const c=el('article',null,'card'),d=el('details'),replies=rows.filter(x=>x.parent===t.id);d.append(el('summary','Отговори ('+replies.length+')'),...replies.map(post));{const f=el('form');f.innerHTML='<label>Отговор<textarea name="body" required maxlength="3000"></textarea></label><button>Изпрати</button>';f.onsubmit=e=>{e.preventDefault();publish(f,'reply',{parent:t.id,...values(f)})};d.append(f)}if(q)d.open=true;c.append(el('div',t.category,'tag'),post(t),d);$('topics').append(c)}if(!$('topics').children.length)$('topics').append(el('p','Няма заредени теми в тази категория.'))}
+function topics(){
+  const topicsList=rows.filter(row=>row.kind==='topic');
+  projectFilters('category','forumFilters',topicsList,topics);
+  const query=$('topicSearch').value.trim().toLowerCase();
+  const project=$('category').value;
+  const root=$('topics');
+  const repliesByTopic=new Map();
+  for(const row of rows){
+    if(!row.parent) continue;
+    if(!repliesByTopic.has(row.parent)) repliesByTopic.set(row.parent,[]);
+    repliesByTopic.get(row.parent).push(row);
+  }
+  root.replaceChildren();
+  for(const topic of topicsList.reverse()){
+    if(project!=='*' && topic.category!==project) continue;
+    const replies=repliesByTopic.get(topic.id)||[];
+    if(query && ![topic,...replies].some(row=>[row.title,row.body,row.author,row.category].join(' ').toLowerCase().includes(query))) continue;
+    const card=el('article',null,'forumThread');
+    const discussion=el('details',null,'forumDiscussion');
+    discussion.append(el('summary',replies.length?'Отговори ('+replies.length+')':'Добави отговор'),...replies.map(post));
+    const form=el('form');
+    form.innerHTML='<label>Отговор<textarea name="body" required maxlength="3000"></textarea></label><button>Изпрати</button>';
+    form.onsubmit=e=>{e.preventDefault();publish(form,'reply',{parent:topic.id,...values(form)})};
+    discussion.append(form);
+    discussion.open=Boolean(query);
+    card.append(post(topic),discussion);
+    root.append(card);
+  }
+  if(!root.children.length) root.append(el('p',query?'Няма съобщения за това търсене.':'Няма теми в избрания проект.','forumEmpty'));
+}
 if (operatorPage) {
 $('newTopic').onsubmit=e=>{e.preventDefault();publish(e.target,'topic',values(e.target))};
 $('category').onchange=topics;$('topicSearch').oninput=topics;$('refresh').onclick=load;try{$('author').value=localStorage.getItem('callcell-author')||'';$('author').oninput=()=>{try{localStorage.setItem('callcell-author',$('author').value)}catch(e){}}}catch(e){}
@@ -164,9 +210,17 @@ function textLinks(n,t){const parts=String(t||'').split(/(https:\/\/[^\s]+|[\w.+
 function block(parent,t,cls=''){if(!t)return;const n=el('div',null,cls);textLinks(n,t);parent.append(n);return n;}
 function norm(t){return String(t||'').toLowerCase().normalize('NFKC').replace(/ё/g,'е');}
 const coverageSearchTerms={
-  'бременност':['бремен','женска консултация','фетална морфология','пренатал','биохимичен скрининг','кардиотокограф','доплер'],
+  'бременност':['бремен','женска консултация','фетална морфология','пренатал','биохимичен скрининг','кардиотокограф','доплер','раждан','родоразреш','002.008'],
   'физиотерапия':['физиотерап','рехабилитац','кинезитерап','лечебна физкултура','лечебна гимнастика','електротерап','магнитотерап','лазертерап','ултразвукова терапия']
 };
+const childbirthHelp=[
+  {category:'Раждане',title:'Фиксирана сума',body:'Обяснявате, че е фиксирана сума. Проверявате код 002.008 / 002.008.002.'},
+  {category:'Раждане',title:'Документи за фиксирана сума',body:'Епикриза + Заявление за обезщетение (винаги, дори при онлайн подаване, защото е фиксирана сума).',note:'Фрагментът е от смесена таблица; проверете приложимостта.'}
+];
+function childbirthRows(rows){
+  const titles=new Set(rows.filter(row=>norm(row.category).trim()==='раждане').map(row=>norm(row.title).trim()));
+  return [...rows,...childbirthHelp.filter(row=>!titles.has(norm(row.title)))];
+}
 function queryMatch(r,q,extraTerms=[]){const aliases={'скенер':'кт кат компютърни томографии','mri':'ямр ядрено-магнитен','ct':'кт кат','раздвижване':'физиотерапия кинезитерапия','очила':'корекционни диоптрични','камера на стомаха':'гастроскопия ендоскопски','камера на дебелото черво':'колоноскопия ендоскопски','умъртвяване':'пулпит ендодонт','щитовидна':'tsh ft3 ft4 хормонални'};const hay=norm(Object.values(r).join(' '));return !q||hay.includes(q)||extraTerms.some(term=>hay.includes(term))||(aliases[q]||'').split(' ').filter(Boolean).some(v=>hay.includes(v));}
 async function protectedApi(action,d){try{return await api(action,{...d,token:session?.token});}catch(e){if(e.message==='SESSION_EXPIRED'){session=null;sessionStorage.removeItem(sessionKey);activeRefresh=null;openPage(currentPage);}throw e;}}
 function renderPrivate(k,root){const g=generation;const toolbar=el('div',null,'tools'),q=el('input'),statusLine=el('p'),filters=el('div',null,'tools'),results=el('div',null,'tiles');q.placeholder='Търсене по всички полета…';toolbar.append(q);root.append(toolbar,filters,statusLine,results);if(!session)toolbar.append(button('Вход за редакция',requestAccess));if(k==='bfsa'){
@@ -175,11 +229,11 @@ function renderPrivate(k,root){const g=generation;const toolbar=el('div',null,'t
   bfsaCentral(central);
   root.append(central);
   root.insertBefore(el('h3','Областни контакти'),toolbar);
-}let loaded=false;statusLine.textContent=loadHint;statusLine.setAttribute('role','status');let data=[],filter='*',busy=false,editing=false;let area='*',bfsaView='title';const external=['schindler','clinics'].includes(k);const fields=k==='imaging'?['title','city','address','phone','type','priceMRI','priceCT','contrast','confirm','hours','email','note']:k==='useful'?['project','title','body']:k==='bfsa'?['title','category','body']:k==='allianz'?['category','title','code','check','action','docs','answer','warning','body','note']:['title','body'];const labels={title:'Наименование',city:'Град',address:'Адрес',phone:'Телефон',type:'Вид (ЯМР / КТ / друго)',priceMRI:'Цена ЯМР',priceCT:'Цена КТ',contrast:'Контраст',confirm:'Потвърждение',hours:'Работно време',email:'Имейл',note:'Забележка',project:'Проект',body:'Информация',category:'Категория',code:'Код',check:'Проверка',action:'Действия',docs:'Документи (по редове)',answer:'Към клиента',warning:'Предупреждение'};const editable=!!session&&['imaging','useful','allianz','bg-health','bfsa'].includes(k);const filterKey=k==='clinics'?'Населено място':k==='schindler'?'Град':k==='imaging'?'city':k==='useful'?'project':k==='codes'?'module':'category';
+}let loaded=false;statusLine.textContent=loadHint;statusLine.setAttribute('role','status');let data=[],viewRows=[],filter='*',busy=false,editing=false;let area='*',bfsaView='title';const external=['schindler','clinics'].includes(k);const fields=k==='imaging'?['title','city','address','phone','type','priceMRI','priceCT','contrast','confirm','hours','email','note']:k==='useful'?['project','title','body']:k==='bfsa'?['title','category','body']:k==='allianz'?['category','title','code','check','action','docs','answer','warning','body','note']:['title','body'];const labels={title:'Наименование',city:'Град',address:'Адрес',phone:'Телефон',type:'Вид (ЯМР / КТ / друго)',priceMRI:'Цена ЯМР',priceCT:'Цена КТ',contrast:'Контраст',confirm:'Потвърждение',hours:'Работно време',email:'Имейл',note:'Забележка',project:'Проект',body:'Информация',category:'Категория',code:'Код',check:'Проверка',action:'Действия',docs:'Документи (по редове)',answer:'Към клиента',warning:'Предупреждение'};const editable=!!session&&['imaging','useful','allianz','bg-health','bfsa'].includes(k);const filterKey=k==='clinics'?'Населено място':k==='schindler'?'Град':k==='imaging'?'city':k==='useful'?'project':k==='codes'?'module':'category';
 function edit(r={}){if(editing)return;editing=true;const f=el('form',null,'card');f.append(el('h3',r.id?'Редакция':'Нов запис'));for(const key of fields){const l=el('label',labels[key]||key),i=el(['body','note','docs','answer','action','check','warning'].includes(key)?'textarea':'input');i.name=key;i.value=r[key]||'';i.required=key==='title';l.append(i);f.append(l);}const save=el('button','Запази');f.append(save,button('Отказ',()=>{editing=false;f.remove();}));f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await protectedApi('privateSave',{kind:k,id:r.id,record:values(f)});editing=false;f.remove();await refresh();}catch(e){statusLine.textContent=e.message;}finally{save.disabled=false;}};root.insertBefore(f,results);}
 if(editable)toolbar.append(button('Добави',()=>edit()));
 if(k==='codes') toolbar.append(el('p','Търсете по код, услуга или модул. Проверете приложимото покритие по полицата.','notice'));
-const modules={'001':'Извънболнична помощ','002':'Болнична помощ','003':'Критично състояние','004':'Здравни стоки','005':'Дентална помощ','006':'Профилактика','007':'Други'};if(k==='bg-kasko')block(root,'Налични инструкции: Каско. За други видове общо застраховане проверете приложимата процедура; не прилагайте автоматично правилата за Каско.','warning');function draw(){if(g!==generation||!loaded)return;filters.replaceChildren();const viewRows=k==='bfsa'?data.flatMap(bfsaDepartmentRows):data;const keys=[...new Set(viewRows.map(r=>r[filterKey]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bg'));if(k!=='bfsa')for(const v of ['*',...keys]){const b=button(v==='*'?'Всички':(k==='codes'?v+' · '+modules[v]:v),()=>{filter=v;draw();});b.classList.toggle('secondary',filter!==v);filters.append(b);}if(k==='bfsa'){
+const modules={'001':'Извънболнична помощ','002':'Болнична помощ','003':'Критично състояние','004':'Здравни стоки','005':'Дентална помощ','006':'Профилактика','007':'Други'};if(k==='bg-kasko')block(root,'Налични инструкции: Каско. За други видове общо застраховане проверете приложимата процедура; не прилагайте автоматично правилата за Каско.','warning');function draw(){if(g!==generation||!loaded)return;filters.replaceChildren();const keys=[...new Set(viewRows.map(r=>r[filterKey]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bg'));if(k!=='bfsa')for(const v of ['*',...keys]){const b=button(v==='*'?'Всички':(k==='codes'?v+' · '+modules[v]:v),()=>{filter=v;draw();});b.classList.toggle('secondary',filter!==v);filters.append(b);}if(k==='bfsa'){
   const modes=el('div',null,'tools');
   for(const [key,label] of [['title','По области'],['category','По отдели']]){
     const control=button(label,()=>{bfsaView=key;draw();});
@@ -204,11 +258,30 @@ const modules={'001':'Извънболнична помощ','002':'Болнич
     field.append(select);
     filters.append(field);
   }
-}const query=norm(q.value.trim());const extraTerms=k==='codes'?(Object.hasOwn(coverageSearchTerms,query)?coverageSearchTerms[query]:[]):[];const list=viewRows.filter(r=>(area==='*'||r.title===area)&&(filter==='*'||r[filterKey]===filter)&&queryMatch(k==='bfsa'?{...r,keys:({'Контрол на храните':'магазини ресторанти хигиена срок годност храни','Растителна защита':'ПРЗ пестициди пръскане','Здравеопазване на животните':'ферми кучета животни ушни марки заболявания','Деловодство':'жалба сигнал входящ номер'})[r.category]||''}:r,query,extraTerms));results.replaceChildren();statusLine.textContent=list.length?'Намерени: '+list.length:'Няма записи за избраните критерии.';if(['imaging','bfsa','useful','allianz'].includes(k)){results.classList.add('tableResults');let cols=k==='imaging'?fields:k==='bfsa'?['title','category','body']:k==='useful'?['title','body','note']:['category','title','check','action','docs','answer','warning','body','note'];if(k==='allianz')cols=cols.filter(key=>list.some(r=>String(r[key]||'').trim()));const groups=k==='useful'?[...new Set(list.map(r=>r.project||'Други'))]:k==='bfsa'?[...new Set(list.map(r=>r[bfsaView]))].sort((a,b)=>a.localeCompare(b,'bg')):[''];for(const group of groups){const wrap=el('div',null,'projectTable');if(group)wrap.append(el('h3',group));const t=el('table'),h=el('thead'),hr=el('tr');for(const key of cols)hr.append(el('th',k==='bfsa'?({title:'Област',category:'Отдел',body:'Контакти'})[key]:labels[key]||key));if(editable)hr.append(el('th','Действия'));h.append(hr);t.append(h);const body=el('tbody'),seen=new Set();for(const r of list){if(group&&(k==='bfsa'?r[bfsaView]:(r.project||'Други'))!==group)continue;const sig=JSON.stringify(cols.map(key=>norm(r[key]).replace(/\s+/g,' ').trim()));if(seen.has(sig))continue;seen.add(sig);const tr=el('tr');for(const key of cols){const td=el('td');textLinks(td,r[key]);if(key==='answer')td.classList.add('client');tr.append(td);}if(editable){const td=el('td');td.append(button('Редактирай',()=>edit(r.sourceRecord||r)),button('Изтрий',async()=>{if(confirm('Изтриване на записа?')){try{await protectedApi('privateDelete',{kind:k,id:r.id});await refresh();}catch(e){statusLine.textContent=e.message;}}}));tr.append(td);}body.append(tr);}t.append(body);wrap.append(t);results.append(wrap);}return;}if(k==='schindler'||k==='codes'||k==='clinics'){results.classList.add('tableResults');const table=el('table');let cols=k==='schindler'?['№','Статус (оригинал)','Сериен номер','АСН','Обект','Адрес','Техник','Телефон','Град']:k==='clinics'?['№','Лечебно заведение','Филиал','Населено място','Вид','Дейност']:['code','title'];if(k==='clinics')cols=cols.filter(key=>list.some(r=>String(r[key]||'').trim()));const head=el('tr');for(const key of cols)head.append(el('th',key==='code'?'Код':key==='title'?'Покритие':key));const thead=el('thead');thead.append(head);table.append(thead);const tbody=el('tbody');let last='';for(const r of list){if(k==='codes'&&last!==r.module){last=r.module;const tr=el('tr'),td=el('td',last+' · '+modules[last],'moduleRow');td.colSpan=2;tr.append(td);tbody.append(tr);}const tr=el('tr');for(const key of cols){const td=el('td');textLinks(td,r[key]);tr.append(td);}tbody.append(tr);}table.append(tbody);results.append(table);return;}for(const r of list){const c=el('article',null,'card');c.append(el('h3',[r.code,r.title].filter(Boolean).join(' ')||'Резултат'));if(k==='allianz'){block(c,r.check,'system');block(c,r.action,'action');if(r.docs){c.append(el('strong','Необходими документи'));for(const d of r.docs.split('\n').filter(Boolean)){const l=el('label',null,'checkline'),i=el('input');i.type='checkbox';l.append(i,document.createTextNode(d));c.append(l);}}block(c,r.body,'sourcebody');block(c,r.answer,'client');block(c,r.warning,'warning');block(c,r.note,'warning');}else if(k==='imaging'){for(const key of fields.slice(1))if(r[key])block(c,labels[key]+': '+r[key]);}else if(external){for(const [key,v] of Object.entries(r))if(v)block(c,key+': '+v);}else{if(k==='bfsa'&&r.category)block(c,r.category);block(c,r.body,k==='superdoc'?'superdocAnswer':'');block(c,r.note,'warning');}if(k==='superdoc')c.append(button('Копирай отказа',async()=>{try{await navigator.clipboard.writeText(r.body);statusLine.textContent='Текстът е копиран.';}catch(e){statusLine.textContent='Копирането не е достъпно.';}}));if(editable){c.append(button('Редактирай',()=>edit(r)),button('Изтрий',async()=>{if(!confirm('Изтриване на записа за всички?'))return;try{await protectedApi('privateDelete',{kind:k,id:r.id});await refresh();}catch(e){statusLine.textContent=e.message;}}));}if(r.updated_at)c.append(el('small','Обновено: '+new Date(r.updated_at).toLocaleString('bg-BG')));results.append(c);}}
-async function refresh(){if(busy||editing||g!==generation)return;busy=true;statusLine.textContent='Зарежда се…';try{const out=await (k==='bfsa'&&!session?api('publicBFSA'):k==='imaging'&&(!session)?api('publicImaging'):protectedApi(external?'externalSearch':'privateList',{kind:k,query:q.value.trim()}));if(g!==generation)return;data=out.results;loaded=true;if(k==='codes')data.forEach(r=>r.module=r.code.slice(0,3));draw();if(out.more)statusLine.textContent+=' · уточнете търсенето';statusLine.textContent+=' · '+stamp();}catch(e){if(g===generation)statusLine.textContent=e.message;}finally{busy=false;}}
-q.oninput=draw;
-if(k==='codes'){
-  for(const label of ['Бременност','Физиотерапия']){
+}const query=norm(q.value.trim());const extraTerms=['codes','allianz'].includes(k)?(Object.hasOwn(coverageSearchTerms,query)?coverageSearchTerms[query]:[]):[];const list=viewRows.filter(r=>(area==='*'||r.title===area)&&(filter==='*'||r[filterKey]===filter)&&queryMatch(k==='bfsa'?{...r,keys:({'Контрол на храните':'магазини ресторанти хигиена срок годност храни','Растителна защита':'ПРЗ пестициди пръскане','Здравеопазване на животните':'ферми кучета животни ушни марки заболявания','Деловодство':'жалба сигнал входящ номер'})[r.category]||''}:r,query,extraTerms));results.replaceChildren();
+if(k==='codes' && query==='бременност'){
+  const childbirth=el('section',null,'notice');
+  childbirth.append(el('h3','Раждане'));
+  for(const item of childbirthHelp){
+    childbirth.append(el('strong',item.title),el('p',item.body));
+    if(item.note) childbirth.append(el('p',item.note,'warning'));
+  }
+  results.append(childbirth);
+}
+statusLine.textContent=list.length?'Намерени: '+list.length:'Няма записи за избраните критерии.';if(['imaging','bfsa','useful','allianz'].includes(k)){results.classList.add('tableResults');let cols=k==='imaging'?['title','city','address','phone','note']:k==='bfsa'?['title','category','body']:k==='useful'?['title','body','note']:['category','title','check','action','docs','answer','warning','body','note'];if(k==='allianz')cols=cols.filter(key=>list.some(r=>String(r[key]||'').trim()));const groups=k==='useful'?[...new Set(list.map(r=>r.project||'Други'))]:k==='bfsa'?[...new Set(list.map(r=>r[bfsaView]))].sort((a,b)=>a.localeCompare(b,'bg')):[''];for(const group of groups){const wrap=el('div',null,'projectTable');if(group)wrap.append(el('h3',group));const t=el('table'),h=el('thead'),hr=el('tr');for(const key of cols)hr.append(el('th',k==='bfsa'?({title:'Област',category:'Отдел',body:'Контакти'})[key]:labels[key]||key));if(editable)hr.append(el('th','Действия'));h.append(hr);t.append(h);const body=el('tbody'),seen=new Set();for(const r of list){if(group&&(k==='bfsa'?r[bfsaView]:(r.project||'Други'))!==group)continue;const sig=JSON.stringify(cols.map(key=>norm(r[key]).replace(/\s+/g,' ').trim()));if(seen.has(sig))continue;seen.add(sig);const tr=el('tr');for(const key of cols){const td=el('td');textLinks(td,r[key]);if(key==='answer')td.classList.add('client');tr.append(td);}if(editable){const td=el('td');if(r.id)td.append(button('Редактирай',()=>edit(r.sourceRecord||r)),button('Изтрий',async()=>{if(confirm('Изтриване на записа?')){try{await protectedApi('privateDelete',{kind:k,id:r.id});await refresh();}catch(e){statusLine.textContent=e.message;}}}));tr.append(td);}body.append(tr);}t.append(body);wrap.append(t);results.append(wrap);}return;}if(k==='schindler'||k==='codes'||k==='clinics'){results.classList.add('tableResults');const table=el('table');let cols=k==='schindler'?['№','Статус (оригинал)','Сериен номер','АСН','Обект','Адрес','Техник','Телефон','Град']:k==='clinics'?['№','Лечебно заведение','Филиал','Населено място','Вид','Дейност']:['code','title'];if(k==='clinics')cols=cols.filter(key=>list.some(r=>String(r[key]||'').trim()));const head=el('tr');for(const key of cols)head.append(el('th',key==='code'?'Код':key==='title'?'Покритие':key));const thead=el('thead');thead.append(head);table.append(thead);const tbody=el('tbody');let last='';for(const r of list){if(k==='codes'&&last!==r.module){last=r.module;const tr=el('tr'),td=el('td',last+' · '+modules[last],'moduleRow');td.colSpan=2;tr.append(td);tbody.append(tr);}const tr=el('tr');for(const key of cols){const td=el('td');textLinks(td,r[key]);tr.append(td);}tbody.append(tr);}table.append(tbody);results.append(table);return;}for(const r of list){const c=el('article',null,'card');c.append(el('h3',[r.code,r.title].filter(Boolean).join(' ')||'Резултат'));if(k==='allianz'){block(c,r.check,'system');block(c,r.action,'action');if(r.docs){c.append(el('strong','Необходими документи'));for(const d of r.docs.split('\n').filter(Boolean)){const l=el('label',null,'checkline'),i=el('input');i.type='checkbox';l.append(i,document.createTextNode(d));c.append(l);}}block(c,r.body,'sourcebody');block(c,r.answer,'client');block(c,r.warning,'warning');block(c,r.note,'warning');}else if(k==='imaging'){for(const key of fields.slice(1))if(r[key])block(c,labels[key]+': '+r[key]);}else if(external){for(const [key,v] of Object.entries(r))if(v)block(c,key+': '+v);}else{if(k==='bfsa'&&r.category)block(c,r.category);block(c,r.body,k==='superdoc'?'superdocAnswer':'');block(c,r.note,'warning');}if(k==='superdoc')c.append(button('Копирай отказа',async()=>{try{await navigator.clipboard.writeText(r.body);statusLine.textContent='Текстът е копиран.';}catch(e){statusLine.textContent='Копирането не е достъпно.';}}));if(editable){c.append(button('Редактирай',()=>edit(r)),button('Изтрий',async()=>{if(!confirm('Изтриване на записа за всички?'))return;try{await protectedApi('privateDelete',{kind:k,id:r.id});await refresh();}catch(e){statusLine.textContent=e.message;}}));}if(r.updated_at)c.append(el('small','Обновено: '+new Date(r.updated_at).toLocaleString('bg-BG')));results.append(c);}}
+async function refresh(){if(busy||editing||g!==generation)return;busy=true;statusLine.textContent='Зарежда се…';try{const out=await (k==='bfsa'&&!session?api('publicBFSA'):k==='imaging'&&(!session)?api('publicImaging'):protectedApi(external?'externalSearch':'privateList',{kind:k,query:q.value.trim()}));if(g!==generation)return;data=k==='allianz'?childbirthRows(out.results):out.results;
+viewRows=k==='bfsa'?data.flatMap(bfsaDepartmentRows):data;
+loaded=true;
+if(k==='codes') data.forEach(r=>r.module=r.code.slice(0,3));
+draw();if(out.more)statusLine.textContent+=' · уточнете търсенето';statusLine.textContent+=' · '+stamp();}catch(e){if(g===generation)statusLine.textContent=e.message;}finally{busy=false;}}
+let searchTimer;
+q.oninput=()=>{
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(draw,120);
+};
+if(k==='codes'||k==='allianz'){
+  const presets=k==='codes'?['Бременност','Физиотерапия']:['Бременност'];
+  for(const label of presets){
     toolbar.append(button(label,()=>{
       q.value=label;
       filter='*';
@@ -218,7 +291,7 @@ if(k==='codes'){
   }
 }
 if(k!=='allianz') toolbar.append(button('Зареди',refresh));
-if(session) refresh();
+if(session || k==='bfsa' || k==='imaging') refresh();
 }
 function sectionUrl(id) {
   const page = ['home','forum'].includes(id) ? 'index.html' :
@@ -237,7 +310,7 @@ function navigate(id) {
 }
 function openCurrentSection() {
   const id = location.hash.slice(1);
-  const mapped = ['bg-exclusions','bg-claims'].includes(id) ? 'bg-health' : id;
+  const mapped = ['bg-exclusions','bg-claims','bg-templates'].includes(id) ? 'bg-health' : id;
   const requested = navItems.some(([key]) => key === mapped) && $(mapped);
   const target = requested ? mapped : document.body.dataset.defaultSection || (operatorPage ? 'home' : 'docs');
   openPage(target);
@@ -263,24 +336,13 @@ function highlightMenu(id){
     while(group){group.open=true;group=group.parentElement.closest('details');}
   }
 }
-$('hub-nav').addEventListener('click',event=>{
-  const anchor=event.target.closest('a');
-  if(!anchor||anchor.target||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-  const id=new URL(anchor.href).hash.slice(1);
-  if(id){
-    const target=['bg-exclusions','bg-claims'].includes(id)?'bg-health':id;
-    if($(target)){event.preventDefault();history.pushState(null,'','#'+id);openCurrentSection();}
-  }
-  $('hub-nav').closest('aside').classList.remove('is-open');
-  document.querySelector('.hubMenuToggle').setAttribute('aria-expanded','false');
-});
 const menuToggle=document.querySelector('.hubMenuToggle');
 menuToggle.onclick=()=>menuToggle.setAttribute('aria-expanded',String(menuToggle.closest('aside').classList.toggle('is-open')));
 if(resourcePage) $('contactEntry').onclick=requestAccess;
 window.addEventListener('popstate', openCurrentSection);
 
 
-const insuranceSections=["allianz", "clinics", "codes", "imaging", "bg-health", "superdoc", "bg-kasko", "bg-deadlines", "bg-exclusions", "bg-claims"];
+const insuranceSections=["allianz", "clinics", "codes", "imaging", "bg-health", "superdoc", "bg-kasko", "bg-deadlines", "bg-exclusions", "bg-claims", "bg-templates"];
 const directorySections=["schindler", "lift-hold", "kone", "bfsa", "bayer", "yantra"];
 
 renderSession();
