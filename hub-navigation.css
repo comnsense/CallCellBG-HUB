@@ -22,10 +22,15 @@
 .hubSidebar .hubPhoneLink:hover,.hubSidebar .hubPhoneLink[aria-current]{background:#c5e4f8;color:#103d5a}
 .hubSidebar .hubPhoneLink[aria-current]{border-color:#5c9fc4}
 
-.footerWork a.btn.hubFindContact{background:#087567;border-color:#087567;color:#fff}
-.footerWork a.btn.hubFindContact:hover{background:#07594f;border-color:#07594f}
 
-.footerWork a.btn.hubSchindlerLink{background:#a94e12;border-color:#a94e12;color:#fff}
-.footerWork a.btn.hubSchindlerLink:hover{background:#833c0e;border-color:#833c0e}
-.footerWork a.btn.hubBfsaLink{background:#6845a2;border-color:#6845a2;color:#fff}
-.footerWork a.btn.hubBfsaLink:hover{background:#523583;border-color:#523583}
+.footerWork nav.footerQuickLinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr));gap:.65rem;margin:.75rem 0 0}
+.footerWork nav.footerQuickLinks a.btn{
+  --button-bg:#edf5fa;--button-hover:#dcebf5;--button-border:#c9dce9;--button-text:#173d5b;
+  min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;
+  padding:.65rem .85rem;border:1px solid var(--button-border);border-radius:8px;
+  background:var(--button-bg);color:var(--button-text);font-weight:650;line-height:1.28;white-space:normal
+}
+.footerWork nav.footerQuickLinks a.btn:hover{background:var(--button-hover)}
+.footerWork nav.footerQuickLinks .hubFindContact,.footerWork nav.footerQuickLinks .hubSuperdocLink{
+  --button-bg:#e1f4ef;--button-hover:#cdece3;--button-border:#b2d9cf;--button-text:#115547
+}

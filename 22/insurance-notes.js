@@ -48,12 +48,8 @@
   for (const filter of filters) {
     filter.addEventListener('click', () => select(filter.dataset.noteFilter));
   }
-  document.querySelector('[data-open-operator-templates]').addEventListener('click', event => {
-    event.preventDefault();
-    navigate('bg-health');
-    search.value = '';
+  if(location.hash==='#bg-templates'){
     select('2');
     guide.scrollIntoView({block:'start'});
-    search.focus({preventScroll:true});
-  });
+  }
 })();

@@ -29,7 +29,50 @@ function post(p){
   return n;
 }
 function forumEditForm(p,n){if(!session){status('За редакция отключете Тел. указател с общата парола и се върнете в раздел „Съобщения“.');return;}if(n.querySelector('form'))return;const f=el('form');for(const [key,label,max] of [['title','Заглавие',150],['body','Съобщение',3000],['author','Автор',100]]){if(key==='title'&&p.kind!=='topic')continue;const l=el('label',label),i=el(key==='body'?'textarea':'input');i.name=key;i.maxLength=max;i.value=p[key]||'';l.append(i);f.append(l);}const b=el('button','Запази');f.append(b,button('Отказ',()=>f.remove()));f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await protectedApi('forumEdit',{id:p.id,...values(f)});await load();}catch(e){status(e.message);}finally{b.disabled=false;}};n.append(f);}
-function docs(){if(!session||currentPage!=='docs')return;const q=$('docSearch').value.toLowerCase(),root=$('documents');root.replaceChildren();const ul=el('ul',null,'resourceList');for(const r of resources.filter(r=>r.title.toLowerCase().includes(q))){const li=el('li'),a=el('a',r.title),b=el('a','Изтегли');a.href=r.file;a.target='_blank';a.rel='noopener';b.href=r.file;b.target='_blank';b.rel='noopener noreferrer';b.download='';li.append(a,el('span','PDF'),b);ul.append(li);}root.append(ul,el('small',stamp()));}
+function docs(){
+  if(!session||currentPage!=='docs')return;
+  const q=$('docSearch').value.toLowerCase(),root=$('documents');
+  const list=el('ul',null,'resourceList');
+  const name='Клиенти Алианц – списък';
+  if(name.toLowerCase().includes(q)){
+    const row=el('li');
+    const link=el('a',name);
+    link.href='/allianz-clients';
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.onclick=event=>{
+      if(!session||session.expires<=Date.now()||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      event.preventDefault();
+      const form=el('form');
+      form.action=link.href;
+      form.method='post';
+      form.target='_blank';
+      form.rel='noopener noreferrer';
+      form.hidden=true;
+      const token=el('input');
+      token.type='hidden';
+      token.name='token';
+      token.value=session.token;
+      form.append(token);
+      document.body.append(form);
+      form.submit();
+      form.remove();
+    };
+    row.append(link,el('span','Google Sheets'));
+    list.append(row);
+  }
+  for(const record of resources.filter(r=>r.title.toLowerCase().includes(q))){
+    const row=el('li'),link=el('a',record.title),download=el('a','Изтегли');
+    link.href=download.href=record.file;
+    link.target=download.target='_blank';
+    link.rel=download.rel='noopener noreferrer';
+    download.download='';
+    row.append(link,el('span','PDF'),download);
+    list.append(row);
+  }
+  root.replaceChildren(list,el('small',stamp()));
+}
+
 
 if (operatorPage) {
 for(const c of categories){const o=el('option',c);o.value=c;$('category').append(o)}const all=el('option','Всички проекти');all.value='*';$('category').prepend(all);$('category').value='*';
