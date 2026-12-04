@@ -23,14 +23,17 @@
 .hubSidebar .hubPhoneLink[aria-current]{border-color:#5c9fc4}
 
 
-.footerWork nav.footerQuickLinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr));gap:.65rem;margin:.75rem 0 0}
-.footerWork nav.footerQuickLinks a.btn{
+:is(.footerWork,.hubHome) nav.footerQuickLinks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr));gap:.65rem;margin:.75rem 0 0}
+:is(.footerWork,.hubHome) nav.footerQuickLinks a.btn{
   --button-bg:#edf5fa;--button-hover:#dcebf5;--button-border:#c9dce9;--button-text:#173d5b;
   min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;
   padding:.65rem .85rem;border:1px solid var(--button-border);border-radius:8px;
   background:var(--button-bg);color:var(--button-text);font-weight:650;line-height:1.28;white-space:normal
 }
-.footerWork nav.footerQuickLinks a.btn:hover{background:var(--button-hover)}
-.footerWork nav.footerQuickLinks .hubFindContact,.footerWork nav.footerQuickLinks .hubSuperdocLink{
+:is(.footerWork,.hubHome) nav.footerQuickLinks a.btn:hover{background:var(--button-hover)}
+:is(.footerWork,.hubHome) nav.footerQuickLinks .hubFindContact,:is(.footerWork,.hubHome) nav.footerQuickLinks .hubSuperdocLink{
   --button-bg:#e1f4ef;--button-hover:#cdece3;--button-border:#b2d9cf;--button-text:#115547
 }
+
+.hubSidebar a.hubReferenceLink{color:#075ca3;text-decoration:underline;text-underline-offset:.18em}
+.hubSidebar a.hubReferenceLink:hover{color:#064780}

@@ -40,24 +40,6 @@ function docs(){
     link.href='/allianz-clients';
     link.target='_blank';
     link.rel='noopener noreferrer';
-    link.onclick=event=>{
-      if(!session||session.expires<=Date.now()||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-      event.preventDefault();
-      const form=el('form');
-      form.action=link.href;
-      form.method='post';
-      form.target='_blank';
-      form.rel='noopener noreferrer';
-      form.hidden=true;
-      const token=el('input');
-      token.type='hidden';
-      token.name='token';
-      token.value=session.token;
-      form.append(token);
-      document.body.append(form);
-      form.submit();
-      form.remove();
-    };
     row.append(link,el('span','Google Sheets'));
     list.append(row);
   }
@@ -115,14 +97,29 @@ $('category').onchange=topics;$('topicSearch').oninput=topics;$('refresh').oncli
 }
 if ($('docSearch')) $('docSearch').oninput=docs;
 let contactGeneration=0;
-const sessionKey='callcell-contact-session-v2';let session=null;let expiryTimer;
-try{session=JSON.parse(sessionStorage.getItem(sessionKey)||'null')}catch(e){}
+let session=null;
+let expiryTimer;
+
+async function sessionRequest(method='GET',password){
+  const response=await fetch('/service-session',{
+    method,cache:'no-store',credentials:'same-origin',
+    headers:method==='POST'?{'Content-Type':'application/json'}:undefined,
+    body:method==='POST'?JSON.stringify({password}):undefined,
+    signal:AbortSignal.timeout(method==='POST'?18000:5000)
+  });
+  const result=await response.json();
+  if(!response.ok) throw Error(result.error||'Служебният вход е недостъпен.');
+  return result.session;
+}
+
+async function restoreSession(){
+  try{session=await sessionRequest();}catch{session=null;}
+}
 function clearContacts(){if(!resourcePage)return;contactGeneration++;clearTimeout(contactDebounce);contactRows=[];$('contactForm').reset();$('contactResults').replaceChildren();$('contactStatus').textContent='';}
 function renderSession(){
   clearTimeout(expiryTimer);
   if(session && session.expires<=Date.now()){
     session=null;
-    try{sessionStorage.removeItem(sessionKey)}catch(e){}
     clearContacts();
     clearPrivate();
   }
@@ -152,10 +149,9 @@ $('accessForm').onsubmit=async event=>{
   submit.disabled=true;
   $('accessError').textContent='';
   try{
-    const out=await api('contactLogin',{password:$('contactPassword').value});
+    const nextSession=await sessionRequest('POST',$('contactPassword').value);
     if(!$('accessDialog').open) return;
-    session={token:out.token,expires:out.expires};
-    try{sessionStorage.setItem(sessionKey,JSON.stringify(session))}catch(e){}
+    session=nextSession;
     $('accessDialog').close();
     activeRefresh=null;
     openCurrentSection();
@@ -171,15 +167,15 @@ let contactSearching=false;let contactDebounce,contactRows=[],contactSort='',con
 function drawContacts(){const root=$('contactResults');root.replaceChildren();root.classList.add('tableResults');const t=el('table'),head=el('thead'),hr=el('tr');contactCols.forEach((k,i)=>{const th=el('th',contactLabels[i]);th.onclick=()=>{contactAsc=contactSort===k?!contactAsc:true;contactSort=k;drawContacts();};th.style.cursor='pointer';hr.append(th);});hr.append(el('th','Подробности'));head.append(hr);t.append(head);const body=el('tbody');const rows=[...contactRows];if(contactSort)rows.sort((a,b)=>String(a[contactSort]||'').localeCompare(String(b[contactSort]||''),'bg')*(contactAsc?1:-1));for(const r of rows){const tr=el('tr');for(const k of contactCols){const td=el('td');textLinks(td,r[k]);tr.append(td);}const td=el('td'),d=el('details');d.append(el('summary','Всички полета'));for(const [k,v] of Object.entries(r))if(v)block(d,k+': '+v);td.append(d);tr.append(td);body.append(tr);}t.append(body);root.append(t);}
 if (resourcePage) $('contactForm').onsubmit=async e=>{e.preventDefault();const g=++contactGeneration;contactRows=[];$('contactResults').replaceChildren();const query=$('contactQuery').value.trim();if(query.length<3){$('contactStatus').textContent='Въведете поне 3 символа.';return;}$('contactStatus').textContent='Търсене…';contactSearching=true;try{const out=await protectedApi('contactSearch',{query});if(g!==contactGeneration)return;contactRows=out.results;$('contactStatus').textContent='Намерени: '+contactRows.length+(out.more?' · уточнете търсенето':'')+' · '+stamp();drawContacts();}catch(err){if(g===contactGeneration)$('contactStatus').textContent=err.message;}finally{contactSearching=false;}};
 if (resourcePage) $('contactQuery').oninput=()=>{clearTimeout(contactDebounce);contactGeneration++;contactRows=[];$('contactResults').replaceChildren();contactDebounce=setTimeout(()=>{if(session&&currentPage==='contacts')$('contactForm').requestSubmit();},450);};if (resourcePage) $('contactQuery').onkeydown=e=>{if(e.key==='Escape'){$('contactQuery').value='';$('contactQuery').oninput();}};
-window.addEventListener('pagehide',()=>{clearContacts();clearPrivate();});window.addEventListener('pageshow', e => {
+window.addEventListener('pagehide',()=>{clearContacts();clearPrivate();});window.addEventListener('pageshow', async e => {
   if (!e.persisted) return;
-  try { session = JSON.parse(sessionStorage.getItem(sessionKey) || 'null'); } catch(e) { session = null; }
+  await restoreSession();
   renderSession();
   openPage(currentPage);
 });
 
 const loadHint='Натиснете „Зареди“, за да видите съдържанието на категорията.';
-const navItems=[["home", "Начало"], ["docs", "Ресурси"], ["forum", "Съобщения"], ["contacts", "Тел. указател"], ["imaging", "ЯМР и КТ"], ["schindler", "Шиндлер – АСН"], ["bfsa", "БАБХ – контакти и връзки"], ["lift-hold","Лифт Холд · Техници"],["kone","КОНЕ · Контакти"],["bayer","Байер България ЕООД"],["yantra","Янтра Технолоджи"],["useful", "Полезни връзки и контакти"], ["allianz", "Помощни за Алианц"], ["clinics", "Алианц – лечебни заведения"], ["codes", "Алианц – Търсене кодове и покрития"], ["superdoc", "Откази Супердог Бг Иншурънс"], ["bg-health", "Помощни за БГ Иншурънс"], ["bg-deadlines","Срокове"],["bg-kasko", "БГ Иншурънс – Общо застраховане"]];
+const navItems=[["home", "Начало"], ["docs", "Ресурси"], ["forum", "Съобщения"], ["contacts", "Тел. указател"], ["imaging", "ЯМР и КТ"], ["schindler", "Шиндлер – Асансьори"],["schindler-technicians","Шиндлер техници"], ["bfsa", "БАБХ – контакти и връзки"], ["lift-hold","Лифт Холд · Техници"],["kone","КОНЕ · Контакти"],["kone-technicians","Техници КОНЕ"],["bayer","Байер България ЕООД"],["yantra","Янтра Технолоджи"],["useful", "Полезни връзки и контакти"], ["allianz", "Помощни за Алианц"], ["clinics", "Алианц – лечебни заведения"], ["codes", "Алианц – Търсене кодове и покрития"], ["superdoc", "Откази Супердог Бг Иншурънс"], ["bg-health", "Помощни за БГ Иншурънс"], ["bg-deadlines","Срокове"],["bg-kasko", "БГ Иншурънс – Общо застраховане"],["schedule","График"]];
 
 
 let currentPage='home', generation=0, timer=null, activeRefresh=null;
@@ -265,7 +261,7 @@ function childbirthRows(rows){
   return [...rows,...childbirthHelp.filter(row=>!titles.has(norm(row.title)))];
 }
 function queryMatch(r,q,extraTerms=[]){const aliases={'скенер':'кт кат компютърни томографии','mri':'ямр ядрено-магнитен','ct':'кт кат','раздвижване':'физиотерапия кинезитерапия','очила':'корекционни диоптрични','камера на стомаха':'гастроскопия ендоскопски','камера на дебелото черво':'колоноскопия ендоскопски','умъртвяване':'пулпит ендодонт','щитовидна':'tsh ft3 ft4 хормонални'};const hay=norm(Object.values(r).join(' '));return !q||hay.includes(q)||extraTerms.some(term=>hay.includes(term))||(aliases[q]||'').split(' ').filter(Boolean).some(v=>hay.includes(v));}
-async function protectedApi(action,d){try{return await api(action,{...d,token:session?.token});}catch(e){if(e.message==='SESSION_EXPIRED'){session=null;sessionStorage.removeItem(sessionKey);activeRefresh=null;openPage(currentPage);}throw e;}}
+async function protectedApi(action,d){try{return await api(action,{...d,token:session?.token});}catch(e){if(e.message==='SESSION_EXPIRED'){session=null;sessionRequest('DELETE').catch(()=>{});activeRefresh=null;openPage(currentPage);}throw e;}}
 function renderPrivate(k,root){const g=generation;const toolbar=el('div',null,'tools'),q=el('input'),statusLine=el('p'),filters=el('div',null,'tools'),results=el('div',null,'tiles');q.placeholder='Търсене по всички полета…';toolbar.append(q);root.append(toolbar,filters,statusLine,results);if(!session)toolbar.append(button('Вход за редакция',requestAccess));if(k==='bfsa'){
   const central=el('details');
   central.append(el('summary','Централно управление и полезни връзки'));
@@ -337,7 +333,7 @@ if(k!=='allianz') toolbar.append(button('Зареди',refresh));
 if(session || k==='bfsa' || k==='imaging') refresh();
 }
 function sectionUrl(id) {
-  const page = ['home','forum'].includes(id) ? 'index.html' :
+  const page = ['home','forum','schedule'].includes(id) ? 'index.html' :
     insuranceSections.includes(id) ? 'index3.html' :
     directorySections.includes(id) ? 'index2.html' : 'resources.html';
   return page + '#' + id;
@@ -383,10 +379,31 @@ const menuToggle=document.querySelector('.hubMenuToggle');
 menuToggle.onclick=()=>menuToggle.setAttribute('aria-expanded',String(menuToggle.closest('aside').classList.toggle('is-open')));
 if(resourcePage) $('contactEntry').onclick=requestAccess;
 window.addEventListener('popstate', openCurrentSection);
+window.addEventListener('focus',async()=>{
+  const dialog=$('accessDialog');
+  const password=$('contactPassword');
+  if(!dialog.open||password.value||session)return;
+  try{
+    const shared=await sessionRequest();
+    if(!shared||!dialog.open||password.value||session)return;
+    session=shared;
+    dialog.close();
+    activeRefresh=null;
+    openCurrentSection();
+  }catch{}
+});
+
 
 
 const insuranceSections=["allianz", "clinics", "codes", "imaging", "bg-health", "superdoc", "bg-kasko", "bg-deadlines", "bg-exclusions", "bg-claims", "bg-templates"];
-const directorySections=["schindler", "lift-hold", "kone", "bfsa", "bayer", "yantra"];
+const directorySections=["schindler","schindler-technicians", "lift-hold", "kone", "kone-technicians", "bfsa", "bayer", "yantra"];
 
-renderSession();
-openCurrentSection();
+document.querySelectorAll('[data-technician-directory]').forEach(initializeTechnicianDirectory);
+const initialSection=location.hash.slice(1);
+if(['kone','kone-technicians','schindler-technicians','schedule'].includes(initialSection)&&$(initialSection)){
+  openCurrentSection();
+  restoreSession().then(()=>{
+    if(initialSection==='kone'&&currentPage==='kone'&&session)openPage('kone');
+    else renderSession();
+  });
+}else restoreSession().then(openCurrentSection);

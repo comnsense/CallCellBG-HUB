@@ -272,3 +272,22 @@ function bfsaDepartmentRows(record) {
   }
   return rows.length ? rows : [record];
 }
+
+function normalizeKoneSearch(value) {
+  return value.toLocaleLowerCase('bg').replace(/[bв](?=\d)/g,'b').trim();
+}
+
+function initializeTechnicianDirectory(panel) {
+  const search=panel.querySelector('input[type="search"]');
+  const status=panel.querySelector('[role="status"]');
+  const rows=[...panel.querySelectorAll('tbody tr')].map(row=>({row,index:normalizeKoneSearch(row.textContent)}));
+  search.addEventListener('input',()=>{
+    const terms=normalizeKoneSearch(search.value).split(/\s+/).filter(Boolean);
+    let shown=0;
+    for(const {row,index} of rows){
+      row.hidden=!terms.every(term=>index.includes(term));
+      if(!row.hidden)shown++;
+    }
+    status.textContent=shown?'Намерени записи: '+shown:'Няма съвпадения.';
+  });
+}

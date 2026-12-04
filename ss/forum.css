@@ -31,16 +31,22 @@
 #forum :focus-visible{outline:3px solid #007c91;outline-offset:2px}
 @media(max-width:640px){.forumFields{grid-template-columns:minmax(0,1fr);gap:.65rem}}
 
-#forum{max-width:61rem;gap:1.25rem}
-#forum .forumHeader{padding:clamp(1.35rem,4vw,2.4rem);background:linear-gradient(112deg,#123650,#185772);border-radius:14px}
-#forum .forumHeader h2{font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.7rem,4vw,2.65rem);letter-spacing:-.02em}
+
+#forum{max-width:61rem;gap:.8rem}
+#forum .forumHeader{padding:clamp(.85rem,2.4vw,1.35rem);background:linear-gradient(112deg,#123650,#185772);border-radius:12px}
+#forum .forumHeader h2{font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.35rem,3vw,1.9rem);letter-spacing:-.02em}
 #forum .forumHeader button{border:1px solid #d5e8f4;background:#edf5fa}
-#forum .forumControls{background:#fff}
-#forum #topics{gap:1.25rem}
-#forum .forumThread{padding:clamp(1rem,3vw,2rem);border-radius:14px;box-shadow:0 6px 22px #143f5710}
-#forum .forumThread h3{margin:.65rem 0 .45rem;font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.35rem,3vw,1.9rem);line-height:1.25}
-.forumMeta{padding-bottom:.65rem;border-bottom:1px solid var(--forum-line)}
-.forumMessage{max-width:72ch;margin:.85rem 0 1rem;line-height:1.7;color:#273f50}
+#forum .forumControls{padding:.8rem;background:#fff}
+#forum #topics{gap:.65rem;background:radial-gradient(ellipse at 10% 12%,#dceefa 0%,transparent 55%),radial-gradient(ellipse at 94% 80%,#e0f2ed 0%,transparent 58%);border-radius:12px}
+#forum .forumThread{padding:.75rem clamp(.8rem,2vw,1.15rem);border-radius:10px;background:#f4f9fc;box-shadow:0 2px 8px #143f5710}
+@supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))){
+  #forum .forumThread{background:rgb(255 255 255 / 62%);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+}
+#forum .forumThread .post{font-size:.9375rem;line-height:1.45}
+#forum .forumThread h3{margin:.35rem 0 .25rem;font-family:Georgia,'Times New Roman',serif;font-size:clamp(1.05rem,2vw,1.28rem);line-height:1.25}
+.forumMeta{padding-bottom:.35rem;border-bottom:1px solid var(--forum-line);font-size:.875rem}
+.forumMessage{max-width:78ch;margin:.4rem 0 .55rem;line-height:1.48;color:#273f50}
 #forum .forumActions button{background:#edf5fa;color:#173d5b}
 #forum .forumActions button:hover{background:#dcebf5}
-#forum .forumDiscussion{margin-top:1rem}
+#forum .forumDiscussion{margin-top:.55rem;background:rgb(245 249 252 / 82%)}
+#forum .forumCompose summary,#forum .forumDiscussion summary{padding:.55rem 0}
