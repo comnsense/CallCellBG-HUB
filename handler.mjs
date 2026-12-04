@@ -2,6 +2,34 @@ const clientsPath = '/allianz-clients';
 const clientsSheet = 'https://docs.google.com/spreadsheets/d/16NA2FfDcgKjRogoFNM80ohLZTovwf8Fu/edit?usp=sharing&ouid=115139880877609073866&rtpof=true&sd=true';
 const noStore = {'Cache-Control':'no-store','Referrer-Policy':'no-referrer'};
 
+const sessionPath = '/service-session';
+const cookieName = '__Host-callcell-session';
+const hour = 3600000;
+const tokenPattern = /^[a-f0-9]{64}$/;
+
+function readSession(request){
+  const pair=(request.headers.get('Cookie')||'').split(';').map(value=>value.trim()).find(value=>value.startsWith(cookieName+'='));
+  const [token,expiry]=(pair?.slice(cookieName.length+1)||'').split('.');
+  const expires=Number(expiry);
+  return tokenPattern.test(token)&&Number.isSafeInteger(expires)&&expires>Date.now()?{token,expires}:null;
+}
+
+function sessionCookie(session){
+  const seconds=session?Math.ceil((session.expires-Date.now())/1000):0;
+  const value=session?session.token+'.'+session.expires:'';
+  return cookieName+'='+value+'; Path=/; Max-Age='+seconds+'; Secure; HttpOnly; SameSite=Lax';
+}
+
+function sameOrigin(request, url){
+  const origin=request.headers.get('Origin');
+  // Same-origin forms with a strict referrer policy can send an opaque origin.
+  return origin===url.origin || ((origin===null||origin==='null')&&request.headers.get('Sec-Fetch-Site')==='same-origin');
+}
+
+function sessionJson(value,status=200,headers={}){
+  return Response.json(value,{status,headers:{...noStore,...headers}});
+}
+
 function passwordPage(message='', status=200) {
   const error = message ? '<p class="error" role="alert">'+message+'</p>' : '';
   return new Response(`<!doctype html>
@@ -20,7 +48,7 @@ input{border:1px solid #9db9ca}button{margin-top:.75rem;border:0;background:#075
 <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
 ${error}<button>Отвори списъка</button>
 </form></main></html>`, {status,headers:{
-    ...noStore,'Content-Type':'text/html; charset=utf-8',
+    ...noStore,'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'same-origin',
     'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://docs.google.com; base-uri 'none'; frame-ancestors 'none'"
   }});
 }
@@ -35,37 +63,73 @@ export function createWorker(assets, apiURL, upstreamFetch=fetch) {
     });
   }
 
-  return {async fetch(request, env, ctx) {
+  async function login(password){
+    if(typeof password!=='string'||!password||password.length>256) return {status:400,error:'Въведете служебната парола.'};
+    const response=await callBackend('contactLogin',{password});
+    if(!response.ok) throw Error('Login backend unavailable');
+    const result=await response.json();
+    if(result.ok!==true||!tokenPattern.test(result.token)){
+      if(String(result.error||'').includes('Временно ограничение')) return {status:429,error:'Временно ограничение. Опитайте след минута.'};
+      return {status:401,error:'Паролата не е потвърдена. Проверете я и опитайте отново.'};
+    }
+    const now=Date.now();
+    const expires=Math.min(Number(result.expires),now+hour);
+    if(!Number.isSafeInteger(expires)||expires<=now) throw Error('Invalid session expiry');
+    return {session:{token:result.token,expires}};
+  }
+
+  async function sheetRedirect(session, clearOnExpiry=false){
+    try{
+      const response=await callBackend('resourceList',{token:session.token});
+      if(!response.ok) throw Error('Session backend unavailable');
+      const result=await response.json();
+      if(result.ok===true) return new Response(null,{status:303,headers:{...noStore,Location:clientsSheet}});
+      if(result.error==='SESSION_EXPIRED'){
+        const page=passwordPage('Сесията е изтекла. Въведете служебната парола.',401);
+        if(clearOnExpiry) page.headers.set('Set-Cookie',sessionCookie(null));
+        return page;
+      }
+      return passwordPage('Достъпът временно не е потвърден. Опитайте отново.',502);
+    }catch{
+      return passwordPage('Входът временно е недостъпен. Опитайте отново.',502);
+    }
+  }
+
+  return {async fetch(request) {
     const url = new URL(request.url);
+    if(url.pathname===sessionPath){
+      if(!sameOrigin(request,url)) return sessionJson({error:'Заявката е отказана.'},403);
+      if(request.method==='GET') return sessionJson({session:readSession(request)});
+      if(request.method==='DELETE') return sessionJson({session:null},200,{'Set-Cookie':sessionCookie(null)});
+      if(request.method!=='POST') return sessionJson({error:'Неподдържана заявка.'},405,{Allow:'GET, POST, DELETE'});
+      if(Number(request.headers.get('Content-Length'))>4096) return sessionJson({error:'Заявката е твърде голяма.'},413);
+      let body;
+      try{body=await request.json();}catch{return sessionJson({error:'Въведете служебната парола.'},400);}
+      try{
+        const result=await login(body?.password);
+        if(!result.session) return sessionJson({error:result.error},result.status);
+        return sessionJson({session:result.session},200,{'Set-Cookie':sessionCookie(result.session)});
+      }catch{
+        return sessionJson({error:'Входът временно е недостъпен. Опитайте отново.'},502);
+      }
+    }
+
     if(url.pathname===clientsPath || url.pathname===clientsPath+'/'){
-      if(request.method==='GET') return passwordPage();
+      if(request.method==='GET'){
+        const session=readSession(request);
+        return session?sheetRedirect(session,true):passwordPage();
+      }
       if(request.method!=='POST') return new Response(null,{status:405,headers:{...noStore,Allow:'GET, POST'}});
-      if(request.headers.get('Origin')!==url.origin) return new Response(null,{status:403,headers:noStore});
+      if(!sameOrigin(request,url)) return passwordPage('Отворете защитената връзка от CALLCELL BG HUB и опитайте отново.',403);
       if(Number(request.headers.get('Content-Length'))>4096) return new Response(null,{status:413,headers:noStore});
       let form;
-      try{form=await request.formData();}catch{
-        return passwordPage('Въведете служебната парола.',400);
-      }
-      const password=form.get('password');
+      try{form=await request.formData();}catch{return passwordPage('Въведете служебната парола.',400);}
       const token=form.get('token');
-      const useSession=typeof token==='string' && /^[a-f0-9]{64}$/.test(token);
-      if(!useSession&&(typeof password!=='string'||!password||password.length>256)) return passwordPage('Въведете служебната парола.',400);
+      if(typeof token==='string'&&tokenPattern.test(token)) return sheetRedirect({token});
       try{
-        const response=useSession
-          ? await callBackend('resourceList',{token})
-          : await callBackend('contactLogin',{password});
-        if(!response.ok) return passwordPage('Входът временно е недостъпен. Опитайте отново.',502);
-        const result=await response.json();
-        if(useSession){
-          if(result.ok!==true) return passwordPage('Сесията не е потвърдена. Въведете служебната парола.',401);
-          return new Response(null,{status:303,headers:{...noStore,Location:clientsSheet}});
-        }
-        if(result.ok!==true||typeof result.token!=='string'||!result.token){
-          if(String(result.error||'').includes('Временно ограничение')) return passwordPage('Временно ограничение. Опитайте след минута.',429);
-          return passwordPage('Паролата не е потвърдена. Проверете я и опитайте отново.',401);
-        }
-        ctx.waitUntil(callBackend('contactLogout',{token:result.token}).catch(()=>{}));
-        return new Response(null,{status:303,headers:{...noStore,Location:clientsSheet}});
+        const result=await login(form.get('password'));
+        if(!result.session) return passwordPage(result.error,result.status);
+        return new Response(null,{status:303,headers:{...noStore,Location:clientsSheet,'Set-Cookie':sessionCookie(result.session)}});
       }catch{
         return passwordPage('Входът временно е недостъпен. Опитайте отново.',502);
       }
