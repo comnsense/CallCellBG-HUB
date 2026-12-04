@@ -3,15 +3,21 @@ const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8'
 const assets={};
 const escapeHtml=value=>value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 function tableMarkup(headers,rows){
-  const cell=value=>{
+  const cell=(value,index)=>{
     const text=escapeHtml(value||'—');
-    if(/^0\d{9}$/.test(value))return '<a href="tel:'+text+'">'+text+'</a>';
+    if(value&&headers[index]==='Телефон'){
+      return value.split(/\s*\/\s*/).map(number=>{
+        const digits=number.replace(/\s/g,'');
+        const label=escapeHtml(number);
+        return /^0\d{9}$/.test(digits)?'<a href="tel:'+digits+'">'+label+'</a>':label;
+      }).join(' / ');
+    }
     if(/^[\w.+-]+@[\w.-]+\.[a-z]+$/i.test(value))return '<a href="mailto:'+text+'">'+text+'</a>';
     return text;
   };
   return '<div class="tableResults directoryTable"><table><thead><tr>'+
     headers.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+
-    rows.map(row=>'<tr>'+row.map(value=>'<td>'+cell(value)+'</td>').join(' ')+'</tr>').join('')+
+    rows.map(row=>'<tr>'+row.map((value,index)=>'<td>'+cell(value,index)+'</td>').join(' ')+'</tr>').join('')+
     '</tbody></table></div>';
 }
 async function readTechnicians(file,columns){

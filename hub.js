@@ -30,7 +30,7 @@ function post(p){
 }
 function forumEditForm(p,n){if(!session){status('За редакция отключете Тел. указател с общата парола и се върнете в раздел „Съобщения“.');return;}if(n.querySelector('form'))return;const f=el('form');for(const [key,label,max] of [['title','Заглавие',150],['body','Съобщение',3000],['author','Автор',100]]){if(key==='title'&&p.kind!=='topic')continue;const l=el('label',label),i=el(key==='body'?'textarea':'input');i.name=key;i.maxLength=max;i.value=p[key]||'';l.append(i);f.append(l);}const b=el('button','Запази');f.append(b,button('Отказ',()=>f.remove()));f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await protectedApi('forumEdit',{id:p.id,...values(f)});await load();}catch(e){status(e.message);}finally{b.disabled=false;}};n.append(f);}
 function docs(){
-  if(!session||currentPage!=='docs')return;
+  if(!session||currentPage!=='docs'||$('resourceTools').hidden)return;
   const q=$('docSearch').value.toLowerCase(),root=$('documents');
   const list=el('ul',null,'resourceList');
   const name='Клиенти Алианц – списък';
@@ -40,7 +40,7 @@ function docs(){
     link.href='/allianz-clients';
     link.target='_blank';
     link.rel='noopener noreferrer';
-    row.append(link,el('span','Google Sheets'));
+    row.append(link,el('span','Google Sheets · Защитен достъп'));
     list.append(row);
   }
   for(const record of resources.filter(r=>r.title.toLowerCase().includes(q))){
@@ -196,9 +196,11 @@ function openPage(k){
   }
   renderSession();
   if(k==='docs'){
-    $('docSearch').hidden=!session;
+    const tools=$('resourceTools');
+    tools.hidden=true;
     if(!session){
-      $('documents').append(button('Вход за работни ресурси',requestAccess));
+      $('documents').append(el('p','За достъп до работните ресурси въведете служебната парола.'),
+        button('Вход за работни ресурси',requestAccess));
       requestAccess();
       return;
     }
@@ -209,7 +211,7 @@ function openPage(k){
       busy=true;
       try{
         const out=await protectedApi('resourceList',{});
-        if(g===generation&&session){resources=out.results;docs();}
+        if(g===generation&&session){resources=out.results;tools.hidden=false;docs();}
       }catch(error){
         if(g===generation)$('documents').textContent=error.message;
       }finally{busy=false;}
