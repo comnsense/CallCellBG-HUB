@@ -1,4 +1,4 @@
-const directoryProjects = new Set(['schindler','lift-hold','kone','bayer','yantra']);
+const directoryProjects = new Set(['schindler','kone','bayer','yantra']);
 const customerSupport = 'ГТП, оферти, ремонти, връзка с клиенти';
 const koneContacts = [
   ['София','Димитринка Кирилова Иванова',customerSupport,'0882 307 940','dimitrinka.kirilovaivanova@kone.com'],
@@ -59,7 +59,6 @@ function renderDirectory(project, root) {
   search.setAttribute('aria-label','Търсене в проекта');
   const headers = {
     schindler:['Comm №','Аларма','Обект','Адрес','Бележки'],
-    'lift-hold':['Район','Контакт','Позиция','Служебен номер','Личен номер'],
     kone:['Район','Контакт','Отговаря за','Телефон','Имейл']
   };
   const sharedProject = {kone:'КОНЕ',yantra:'Янтра Технолоджи'}[project];
@@ -187,8 +186,7 @@ function renderDirectory(project, root) {
     try {
       const next = (await protectedApi('hubDirectory',{kind:project})).results;
       if (version !== generation) return;
-      rows = project === 'lift-hold' ? next.map(([region,...contact])=>[region === 'София 2' ? 'София' : region,...contact]) : next;
-      if (project === 'lift-hold') renderRegions([...liftRegions,...rows.map(row=>row[0])]);
+      rows = next;
       draw();
     } catch (error) {
       if (version === generation) statusLine.textContent = error.message;
@@ -198,11 +196,6 @@ function renderDirectory(project, root) {
   }
   const loadButton = button('Зареди',load);
   if (headers[project]) toolbar.append(search);
-  const liftRegions = ['София','Пловдив','Варна'];
-  if (project === 'lift-hold') {
-    renderRegions(liftRegions);
-    toolbar.append(regions);
-  }
   if (project === 'kone') root.append(el('p','За въпроси извън сервизното обслужване насочваме клиента към офисния телефон 02 969 7070 само в работно време до 17:00 ч.','directoryPriority'));
   if (sharedProject) {
     if (session) toolbar.append(button('Добави',()=>editContact()));
@@ -280,14 +273,35 @@ function normalizeKoneSearch(value) {
 function initializeTechnicianDirectory(panel) {
   const search=panel.querySelector('input[type="search"]');
   const status=panel.querySelector('[role="status"]');
-  const rows=[...panel.querySelectorAll('tbody tr')].map(row=>({row,index:normalizeKoneSearch(row.textContent)}));
-  search.addEventListener('input',()=>{
+  const filters=panel.querySelector('[data-technician-regions]');
+  const rows=[...panel.querySelectorAll('tbody tr')].map(row=>({
+    row,region:row.dataset.region,index:normalizeKoneSearch(row.textContent)
+  }));
+  let selectedRegion='';
+  function draw(){
     const terms=normalizeKoneSearch(search.value).split(/\s+/).filter(Boolean);
     let shown=0;
-    for(const {row,index} of rows){
-      row.hidden=!terms.every(term=>index.includes(term));
+    for(const {row,region,index} of rows){
+      row.hidden=(selectedRegion!=='' && region!==selectedRegion)||!terms.every(term=>index.includes(term));
       if(!row.hidden)shown++;
     }
     status.textContent=shown?'Намерени записи: '+shown:'Няма съвпадения.';
-  });
+  }
+  if(filters){
+    const regions=[...new Set(rows.map(entry=>entry.region).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bg'));
+    for(const region of ['',...regions]){
+      const control=button(region||'Всички райони',()=>{
+        selectedRegion=region;
+        for(const item of filters.children){
+          item.setAttribute('aria-pressed',String(item===control));
+          item.classList.toggle('secondary',item!==control);
+        }
+        draw();
+      });
+      control.setAttribute('aria-pressed',String(!region));
+      control.classList.toggle('secondary',Boolean(region));
+      filters.append(control);
+    }
+  }
+  search.addEventListener('input',draw);
 }

@@ -1,3 +1,4 @@
+
 const categories=['Общи','БАБХ','Алианц Здраве','България Иншурънс','КОНЕ','Шиндлер','Байер','Рош','Янтра Технолоджи','НАДЯ','Лифт Холд'];
 let resources=[];
 
@@ -6,7 +7,33 @@ const $=id=>document.getElementById(id);
 const operatorPage = Boolean($('forum'));
 const resourcePage = Boolean($('contacts'));let rows=[],notesData=[];
 function status(t){$('status').textContent=t}function el(tag,txt,cls){const n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n}function button(t,fn){const b=el('button',t,'secondary');b.type='button';b.onclick=fn;return b}function values(f){return Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]))}
-async function api(action,data={}){if(!API.startsWith('https://script.google.com/'))throw Error('Не е настроен адресът на Apps Script.');const r=await fetch(action==='list'?API+'?action=list':API,action==='list'?{credentials:'omit',cache:'no-store'}:{method:'POST',body:JSON.stringify({action,...data}),credentials:'omit',redirect:'follow'});if(!r.ok)throw Error('HTTP '+r.status);const out=await r.json();if(!out.ok)throw Error(out.error||'Грешка');return out}
+async function readJson(response, message){
+  let result;
+  try{
+    result=await response.json();
+  }catch{
+    throw Error(response.ok?message:message+' (HTTP '+response.status+')');
+  }
+  if(!result||typeof result!=='object'||Array.isArray(result)) throw Error(message);
+  if(!response.ok) throw Error(result.error||message+' (HTTP '+response.status+')');
+  return result;
+}
+async function api(action,data={}){
+  const list=action==='list';
+  let response;
+  try{
+    response=await fetch(list?API+'?action=list':API,{
+      method:list?'GET':'POST',
+      body:list?undefined:JSON.stringify({action,...data}),
+      credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)
+    });
+  }catch(error){
+    throw Error(error.name==='TimeoutError'?'Източникът на данни отговаря бавно. Опитайте отново.':'Връзката с източника на данни прекъсна. Опитайте отново.');
+  }
+  const out=await readJson(response,'Източникът на данни временно не върна очаквания отговор. Опитайте отново.');
+  if(!out.ok) throw Error(out.error||'Източникът на данни не изпълни заявката.');
+  return out;
+}
 async function load(){status('Зарежда се…');try{rows=(await api('list')).rows.filter(r=>categories.includes(r.category));topics();status(stamp())}catch(e){status('Съобщения: '+e.message)}}
 async function publish(f,action,data){const author=$('author').value.trim();const b=f.querySelector('button');b.disabled=true;try{await api(action,{...data,author});f.reset();await load()}catch(e){status(e.message)}finally{b.disabled=false}}
 function post(p){
@@ -106,8 +133,7 @@ async function sessionRequest(method='GET',password){
     body:method==='POST'?JSON.stringify({password}):undefined,
     signal:AbortSignal.timeout(method==='POST'?18000:5000)
   });
-  const result=await response.json();
-  if(!response.ok) throw Error(result.error||'Служебният вход е недостъпен.');
+  const result=await readJson(response,'Служебният вход е временно недостъпен. Опитайте отново.');
   return result.session;
 }
 
@@ -400,11 +426,12 @@ const insuranceSections=["allianz", "clinics", "codes", "imaging", "bg-health", 
 const directorySections=["schindler","schindler-technicians", "lift-hold", "kone", "kone-technicians", "bfsa", "bayer", "yantra"];
 
 document.querySelectorAll('[data-technician-directory]').forEach(initializeTechnicianDirectory);
-const initialSection=location.hash.slice(1);
-if(['kone','kone-technicians','schindler-technicians','schedule'].includes(initialSection)&&$(initialSection)){
+const initialSection=location.hash.slice(1)||document.body.dataset.defaultSection||(operatorPage?'home':'docs');
+const immediateSections=['home','forum','kone','lift-hold','kone-technicians','schindler-technicians','schedule'];
+if(immediateSections.includes(initialSection)&&$(initialSection)){
   openCurrentSection();
   restoreSession().then(()=>{
-    if(initialSection==='kone'&&currentPage==='kone'&&session)openPage('kone');
+    if(currentPage==='kone'&&session)openPage('kone');
     else renderSession();
   });
 }else restoreSession().then(openCurrentSection);

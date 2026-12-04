@@ -141,6 +141,11 @@ export function createWorker(assets, apiURL, upstreamFetch=fetch) {
     if(!Object.hasOwn(assets,name)) return new Response('Страницата не е намерена.',{status:404});
     const asset=assets[name];
     const headers={'Content-Type':asset.type,'Cache-Control':name.endsWith('.html')?'no-cache':'private, max-age=300','X-Content-Type-Options':'nosniff'};
+    if(asset.etag){
+      headers.ETag=asset.etag;
+      const tags=(request.headers.get('If-None-Match')||'').split(',').map(tag=>tag.trim().replace(/^W\//,''));
+      if(tags.includes('*')||tags.includes(asset.etag)) return new Response(null,{status:304,headers});
+    }
     return new Response(request.method==='HEAD'?null:Uint8Array.from(atob(asset.bytes),char=>char.charCodeAt(0)),{headers});
   }};
 }
