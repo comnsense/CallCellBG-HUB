@@ -223,8 +223,90 @@ $('accessForm').onsubmit=async event=>{
     submit.disabled=false;
   }
 };
-let contactSearching=false;let contactDebounce,contactRows=[],contactSort='',contactAsc=true;const contactCols=['First Name','Last Name','Company Name','Business Number','Mobile','Email','City'];const contactLabels=['Име','Фамилия','Фирма','Служебен телефон','Мобилен','Имейл','Град'];
-function drawContacts(){const root=$('contactResults');root.replaceChildren();root.classList.add('tableResults');const t=el('table'),head=el('thead'),hr=el('tr');contactCols.forEach((k,i)=>{const th=el('th',contactLabels[i]);th.onclick=()=>{contactAsc=contactSort===k?!contactAsc:true;contactSort=k;drawContacts();};th.style.cursor='pointer';hr.append(th);});hr.append(el('th','Подробности'));head.append(hr);t.append(head);const body=el('tbody');const rows=[...contactRows];if(contactSort)rows.sort((a,b)=>String(a[contactSort]||'').localeCompare(String(b[contactSort]||''),'bg')*(contactAsc?1:-1));for(const r of rows){const tr=el('tr');for(const k of contactCols){const td=el('td');textLinks(td,r[k]);tr.append(td);}const td=el('td'),d=el('details');d.append(el('summary','Всички полета'));for(const [k,v] of Object.entries(r))if(v)block(d,k+': '+v);td.append(d);tr.append(td);body.append(tr);}t.append(body);root.append(t);}
+let contactSearching=false;
+let contactDebounce,contactRows=[],contactSort='',contactAsc=true;
+const contactPhoneFields=[
+  ['Business Number','Служебен'],
+  ['Business Number 2','Служебен 2'],
+  ['Mobile','Мобилен'],
+  ['Mobile 2','Мобилен 2'],
+  ['Home','Домашен'],
+  ['Home 2','Домашен 2'],
+  ['Other','Друг номер'],
+  ['Business Fax','Служебен факс'],
+  ['Home Fax','Домашен факс']
+];
+const contactSummaryFields=['First Name','Last Name','Company Name','City'];
+const contactSummaryKeys=new Set([...contactSummaryFields,...contactPhoneFields.map(([key])=>key)]);
+const contactDetailsLabels={
+  Email:'Имейл','ZIP Code':'Пощенски код',Street:'Улица',State:'Област',
+  Country:'Държава',Remark:'Бележка',Organization:'Организация',
+  'Job Title':'Длъжност',Position:'Позиция',Industry:'Отрасъл',Supervisor:'Ръководител'
+};
+function contactValue(record,key){
+  return String(record[key]??'').trim();
+}
+function drawContacts(){
+  const root=$('contactResults');
+  root.replaceChildren();
+  if(!contactRows.length)return;
+  const table=el('table',null,'contactResultsTable');
+  table.setAttribute('aria-label','Намерени контакти');
+  const head=table.createTHead().insertRow();
+  for(const [key,label] of [['name','Контакт'],['phone','Телефони и факс']]){
+    const cell=el('th');
+    cell.scope='col';
+    if(contactSort===key)cell.setAttribute('aria-sort',contactAsc?'ascending':'descending');
+    cell.append(button(label,()=>{
+      contactAsc=contactSort!==key||!contactAsc;
+      contactSort=key;
+      drawContacts();
+    }));
+    head.append(cell);
+  }
+  const rows=contactRows.map(record=>({
+    record,
+    name:contactSummaryFields.slice(0,2).map(key=>contactValue(record,key)).filter(Boolean).join(' '),
+    context:contactSummaryFields.slice(2).map(key=>contactValue(record,key)).filter(Boolean).join(' · '),
+    phones:contactPhoneFields.map(([key,label])=>({label,value:contactValue(record,key)})).filter(item=>item.value)
+  }));
+  if(contactSort){
+    const sortValue=row=>contactSort==='name'?row.name||row.context:row.phones[0]?.value||'';
+    rows.sort((a,b)=>sortValue(a).localeCompare(sortValue(b),'bg',{numeric:true})*(contactAsc?1:-1));
+  }
+  const body=table.createTBody();
+  for(const {record,name,context,phones} of rows){
+    const row=body.insertRow(), contact=row.insertCell(), numbers=row.insertCell();
+    if(name)contact.append(el('strong',name));
+    if(context)contact.append(el('div',context,'contactContext'));
+    if(!name&&!context)contact.append(el('span','—'));
+    const extraFields=Object.keys(record).filter(key=>!contactSummaryKeys.has(key)&&contactValue(record,key));
+    if(extraFields.length){
+      const details=el('details',null,'contactDetails');
+      details.append(el('summary','Подробности'));
+      const list=el('dl');
+      for(const key of extraFields){
+        const value=el('dd');
+        textLinks(value,contactValue(record,key));
+        list.append(el('dt',contactDetailsLabels[key]||key),value);
+      }
+      details.append(list);
+      contact.append(details);
+    }
+    if(!phones.length){
+      numbers.textContent='—';
+      continue;
+    }
+    const list=el('ul',null,'contactNumbers');
+    for(const {label,value} of phones){
+      const item=el('li');
+      item.append(el('span',label),el('span',value,'contactNumber'));
+      list.append(item);
+    }
+    numbers.append(list);
+  }
+  root.append(table);
+}
 if (resourcePage) $('contactForm').onsubmit=async e=>{e.preventDefault();const g=++contactGeneration;contactRows=[];$('contactResults').replaceChildren();const query=$('contactQuery').value.trim();if(query.length<3){$('contactStatus').textContent='Въведете поне 3 символа.';return;}$('contactStatus').textContent='Търсене…';contactSearching=true;try{const out=await protectedApi('contactSearch',{query});if(g!==contactGeneration)return;contactRows=out.results;$('contactStatus').textContent='Намерени: '+contactRows.length+(out.more?' · уточнете търсенето':'')+' · '+stamp();drawContacts();}catch(err){if(g===contactGeneration)$('contactStatus').textContent=err.message;}finally{contactSearching=false;}};
 if (resourcePage) $('contactQuery').oninput=()=>{clearTimeout(contactDebounce);contactGeneration++;contactRows=[];$('contactResults').replaceChildren();contactDebounce=setTimeout(()=>{if(session&&currentPage==='contacts')$('contactForm').requestSubmit();},450);};if (resourcePage) $('contactQuery').onkeydown=e=>{if(e.key==='Escape'){$('contactQuery').value='';$('contactQuery').oninput();}};
 window.addEventListener('pagehide',()=>{clearContacts();clearPrivate();});window.addEventListener('pageshow', async e => {
